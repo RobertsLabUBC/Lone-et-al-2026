@@ -1,0 +1,17 @@
+# Python environment for the NECTIN-4 / CD8 analysis pipeline.
+# Create it once (Apple Silicon Miniconda):
+#   conda env create -f environment.yml
+name: ai053-analysis
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy
+  - pandas>=2.1
+  - scipy
+  - statsmodels
+  - scikit-image
+  - tifffile
+  - matplotlib
+  - pyyaml
+  - pyarrow

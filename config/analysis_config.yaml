@@ -1,0 +1,231 @@
+# =============================================================================
+#  NECTIN-4 / CD8 T cell exclusion analysis: configuration
+# =============================================================================
+#
+#  FROZEN ON 2026-11-28, before the Cellpose-SAM results were analysed.
+#  v1.1.0 (2026-11-28 evening): CD8 duplicate merge switched off, decided from
+#  cell-to-cell distances only, before any NECTIN-4 or crossing results.
+#
+#  Every definition and cutoff used by the pipeline lives in this file, so the
+#  analysis can be repeated exactly and every choice is visible in one place.
+#  Do NOT change the "frozen" sections after looking at results. If a change is
+#  ever needed, copy this file, give it a new name, and record why in
+#  CHANGELOG.md, so the original pre-specified analysis stays reproducible.
+#
+#  Distances are in micrometres (µm). Intensities are QuPath mean intensities
+#  in the units of the exported measurement table.
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# 1. Inputs and outputs (paths are relative to the repository folder)
+# -----------------------------------------------------------------------------
+paths:
+  patient_map: data/core_to_patient_map.csv        # TMA core -> patient number
+  core_images: data/core_images                   # 5-channel core images (pixel analysis + figures)
+  results: results                                 # one sub-folder per segmentation
+
+segmentations:
+  cellpose_sam:
+    label: "Cellpose-SAM (nuclei on DAPI + 4 µm expansion)"
+    cell_export: data/cells_cellpose_sam.tsv.gz
+  stardist:
+    label: "StarDist (nuclei on DAPI + 4 µm expansion)"
+    cell_export: data/cells_stardist.tsv.gz
+
+# Decided before seeing Cellpose-SAM results. StarDist is reported as a
+# robustness check, whichever gives the stronger result.
+primary_segmentation: cellpose_sam
+
+
+# -----------------------------------------------------------------------------
+# 2. Core quality control (FROZEN)
+# -----------------------------------------------------------------------------
+# Reasons for each excluded core are listed in data/core_qc.csv.
+core_qc:
+  orientation_cores: [A-9, A-10]                   # TMA orientation markers, not patient tissue
+  artefact_cores: [D-9, E-9, L-4, L-9, M-4, Q-3, Q-9, M-5, F-3]
+  possible_artefact_cores: [G-4, I-1, K-1, P-1, Q-1]
+  exclude_possible_artefacts: true                 # main analysis = strict version
+  m9_keep_left_half_only: true                     # right half of M-9 has an artefact
+  # Cores in the analysis with partial artefacts, flagged visually on
+  # 2026-11-28 AFTER the first results were seen (low Cellpose-SAM cell yield led
+  # to the check). Kept in the main analysis; excluded only in a sensitivity run.
+  flagged_after_results: [D-10, B-8, Q-5]
+  exclude_flagged_after_results: false
+
+# Cell-level QC: remove debris and empty "nuclei" before any calls (FROZEN)
+cell_qc:
+  nucleus_area_min_um2: 8
+  nucleus_area_max_um2: 400
+  nucleus_dapi_min: 5
+
+# A core is usable if it contains enough tumour (FROZEN). Uses the current
+# tumour-cell definition (section 3).
+core_usability:
+  min_tumour_cells: 200
+  min_tumour_region_fraction: 0.10
+
+
+# -----------------------------------------------------------------------------
+# 3. Cell calls (FROZEN)
+# -----------------------------------------------------------------------------
+cell_calls:
+
+  cd8_t_cell:
+    # A cell is a CD8 T cell if EITHER rule is true.
+    # Rule A (membrane): CD8 and CD3e on the membrane, and low pan-cytokeratin.
+    membrane_cd8_min: 10
+    membrane_cd3e_min: 20
+    membrane_panck_max: 20
+    # Rule B (nucleus): CD8 and CD3e measured over the nucleus. Rescues T cells
+    # squeezed between tumour cells, whose membrane ring picks up neighbouring
+    # pan-CK (confirmed visually in QuPath).
+    nuclear_cd8_min: 10
+    nuclear_cd3e_min: 20
+
+  cd8_duplicate_merge:
+    # Optional: merge CD8 calls closer than distance_um (keeps the strongest).
+    # OFF since v1.1.0: with Cellpose-SAM, separate neighbouring cells routinely
+    # sit 5-7 µm apart, so a 6 µm rule would remove real T cells in clusters.
+    # Decided from cell spacing only, before any results (see CHANGELOG).
+    # Merge ON is reported in the sensitivity analysis.
+    enabled: false
+    distance_um: 6
+
+  tumour_cell:
+    # Membrane pan-CK above a per-core cutoff, found automatically with Otsu's
+    # method on log(1 + pan-CK) of all cells in the core (pan-CK brightness
+    # differs a lot between cores). The cutoff is never lower than the floor.
+    panck_cutoff_method: otsu_log1p_per_core
+    panck_cutoff_floor: 5
+    nuclear_cd3e_max: 20                           # T cells are never tumour
+    exclude_cd8_t_cells: true
+
+  tumour_region:
+    # A cell lies in tumour (not stroma) if at least half of all cells within
+    # this radius are tumour cells.
+    radius_um: 30
+    min_tumour_fraction: 0.5
+
+  nectin4:
+    # NECTIN-4 nuclear staining is nonspecific, so positivity uses the
+    # membrane only. Cells are NOT excluded for higher nuclear signal.
+    membrane_positive_min: 5
+    # "Strong NECTIN-4 area": at least half of tumour cells within the radius
+    # are membrane-positive (used for the within-patient comparison).
+    strong_area_radius_um: 30
+    strong_area_min_fraction: 0.5
+    # Core-level NECTIN-4 = median membrane NECTIN-4 of tumour cells.
+    core_summary: median
+
+
+# -----------------------------------------------------------------------------
+# 4. Tumour-edge analysis (FROZEN)
+# -----------------------------------------------------------------------------
+edges:
+  # Signed distance of every cell to the tumour edge:
+  #   inside tumour region  -> + distance to the nearest stroma-region cell
+  #   outside               -> - distance to the nearest tumour cell
+  outside_band_um: 30         # CD8 density 0-30 µm outside the edge ...
+  inside_band_um: 60          # ... versus 0-60 µm inside the edge
+  min_cells_per_compartment: 50   # core needs >= 50 tumour cells, tumour-region and stroma-region cells
+  min_cd8_at_edge: 10         # core needs >= 10 CD8 T cells in the two bands combined
+  # Bands for the depletion profile figure (µm; negative = outside tumour)
+  profile_bands: [[-60, -30], [-30, 0], [0, 30], [30, 60], [60, .inf]]
+  profile_min_cells_per_band: 50
+
+
+# -----------------------------------------------------------------------------
+# 5. Segmentation-free pixel analysis (FROZEN)
+# -----------------------------------------------------------------------------
+pixels:
+  tissue_dapi_sigma: 4
+  tissue_dapi_min: 2.5
+  tumour_panck_sigma: 2       # Otsu on smoothed log(1 + pan-CK) within tissue
+  tumour_min_object_px: 300
+  tumour_min_total_px: 2000
+  nectin4_sigma: 10
+  nectin4_strong_min: 5
+  cd8_pixel_min: 10           # a pixel is a CD8 T cell pixel if CD8 > 10 and CD3e > 10
+  cd3e_pixel_min: 10
+  min_cd8_pixels_at_edge: 50
+  profile_min_pixels_per_band: 2000
+
+
+# -----------------------------------------------------------------------------
+# 6. Statistics
+# -----------------------------------------------------------------------------
+statistics:
+  bootstrap_repeats: 2000     # patient resampling for confidence intervals
+  random_seed: 0
+  # Markers for the "is it a staining artefact?" control panel.
+  # Core level = median over tumour cells, in the compartment given.
+  control_markers:
+    NECTIN-4: "Membrane: NECTIN-4: Mean"
+    Beta-actin: "Cell: Beta-actin: Mean"
+    DAPI: "Nucleus: DAPI: Mean"
+    Ki67: "Nucleus: Ki67: Mean"
+    HLA-A: "Membrane: HLA-A: Mean"
+    CD44: "Membrane: CD44: Mean"
+    Pan-CK: "Membrane: Pan-Cytokeratin: Mean"
+    EpCAM: "Membrane: EpCAM: Mean"
+    Keratin 8/18: "Cell: Keratin 8/18: Mean"
+    Keratin 5: "Cell: Keratin 5: Mean"
+    E-cadherin: "Membrane: E-cadherin: Mean"
+    GATA3: "Nucleus: GATA3: Mean"
+  housekeeping_markers: [Beta-actin, DAPI, Ki67]
+  # Tumour-cell readouts of the STAT1 / interferon immune-engagement programme
+  # (exploratory). Constitutive markers use the median over tumour cells; sparse
+  # inducible markers use % positive tumour cells, positive = above the 99th
+  # percentile of stromal cells (pan-CK < 3).
+  immune_readouts:
+    HLA-A: {column: "Membrane: HLA-A: Mean", summary: median}
+    PD-L1: {column: "Membrane: PD-L1: Mean", summary: percent_positive}
+    IDO1: {column: "Cell: IDO1: Mean", summary: percent_positive}
+    HLA-DR: {column: "Membrane: HLA-DR: Mean", summary: percent_positive}
+  readout_positive_stroma_quantile: 0.99
+  readout_stroma_panck_max: 3
+  luminal_markers: [GATA3, E-cadherin, EpCAM, Keratin 8/18, Pan-CK]
+
+
+# -----------------------------------------------------------------------------
+# 7. Sensitivity analysis: change ONE setting at a time, rerun the main test
+# -----------------------------------------------------------------------------
+sensitivity:
+  cell_calls.cd8_t_cell.membrane_cd8_min: [5, 15, 20]
+  cell_calls.cd8_t_cell.nuclear_cd8_min: [5, 15, 20]
+  cell_calls.cd8_t_cell.membrane_cd3e_min: [10, 30]
+  cell_calls.cd8_t_cell.nuclear_cd3e_min: [10, 30]
+  cell_calls.tumour_region.radius_um: [20, 40]
+  cell_calls.cd8_duplicate_merge.enabled: [true]
+  edges.inside_band_um: [30, 100]
+  edges.outside_band_um: [20, 50]
+  edges.min_cd8_at_edge: [5, 20]
+  core_qc.exclude_possible_artefacts: [false]
+  core_qc.exclude_flagged_after_results: [true]
+
+
+# -----------------------------------------------------------------------------
+# 8. Figures
+# -----------------------------------------------------------------------------
+figures:
+  dpi: 300
+  representative_cores:
+    # core: [x0, y0] = top-left of the 350 µm zoom box, in core-image µm
+    I-3: [100, 250]
+    J-2: [800, 750]
+    Q-4: [450, 300]
+    P-4: [800, 500]
+  # Main-figure version: one NECTIN-4-low and one NECTIN-4-high core. J-2 (entry 0.69
+  # cells / 0.55 pixels) chosen over I-3 (0.61 / 1.20) for cleaner tissue and agreement
+  # between the two measures; its red nuclear dots are the nonspecific nuclear signal. Q-4 (entry 0.07, Q4 median 0.17) chosen over P-4 (same patient,
+  # 0.13) because P-4's tissue is incomplete; Q-4 is a whole core.
+  representative_pair: [J-2, Q-4]
+  zoom_box_um: 350
+  # Linear display ranges [min, max, brightness], identical for every core
+  display:
+    DAPI: [2, 60, 0.45]
+    Pan-Cytokeratin: [3, 120, 0.40]
+    NECTIN-4: [5, 30, 1.0]          # starts at the membrane positivity cutoff (5)
+    CD8: [4, 40, 1.0]
