@@ -1,7 +1,12 @@
 # Data (not included in this repository)
 
-The input data are deposited on Borealis (UBC Dataverse) with restricted access and
-are available to reviewers on request. Place the files here so this folder contains:
+For peer review, the input data are provided as a password-protected zip
+(`Lone-et-al-2026_data_encrypted.zip`) attached to the
+[v1.0 release](https://github.com/RobertsLabUBC/Lone-et-al-2026/releases/tag/v1.0)
+of this repository; the password is available from the journal editor. Open it with
+7-Zip (Windows) or The Unarchiver / Keka (Mac).
+
+Place the files here so this folder contains:
 
 ```
 data/
