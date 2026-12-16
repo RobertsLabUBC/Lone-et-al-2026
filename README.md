@@ -14,9 +14,11 @@ Author: Asana Imanpour (Roberts Lab, University of British Columbia)
 
 ## Data availability
 
-Input data are not included in this repository. They are deposited on Borealis
-(UBC Dataverse) with restricted access and are available to reviewers on request.
-Place the files in `data/` as described in [`data/README.md`](data/README.md).
+Input data are not included in the repository code. For peer review, they are
+provided as a password-protected zip attached to the
+[v1.0 release](https://github.com/RobertsLabUBC/Lone-et-al-2026/releases/tag/v1.0);
+the password is available from the journal editor. Place the files in `data/` as
+described in [`data/README.md`](data/README.md).
 
 ## Repository contents
 
